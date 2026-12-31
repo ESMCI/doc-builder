@@ -1,6 +1,51 @@
 #!/usr/bin/env bash
 set -e
 
+# Options that take a filesystem path as their value. Because this script cd's
+# to its own directory below, relative paths given for these options would no
+# longer resolve as the user intended. So we rewrite such relative paths to
+# absolute paths, based on the directory the user invoked us from (orig_dir).
+rewrite_relative_path_args() {
+    rewritten_args=()
+    local prev=""
+    local arg
+    for arg in "$@"; do
+        if [[ -n "${prev}" ]]; then
+            if [[ "${arg}" != /* && "${arg}" != -* ]]; then
+                arg="${orig_dir}/${arg}"
+            fi
+            rewritten_args+=("${arg}")
+            prev=""
+            continue
+        fi
+        case "${arg}" in
+            -b|--build-dir|-r|--repo-root|--conf-py-path|--publish-dir)
+                prev="${arg}"
+                rewritten_args+=("${arg}")
+                ;;
+            --build-dir=*|--repo-root=*|--conf-py-path=*|--publish-dir=*)
+                local opt="${arg%%=*}"
+                local val="${arg#*=}"
+                if [[ -n "${val}" && "${val}" != /* && "${val}" != -* ]]; then
+                    val="${orig_dir}/${val}"
+                fi
+                rewritten_args+=("${opt}=${val}")
+                ;;
+            *)
+                rewritten_args+=("${arg}")
+                ;;
+        esac
+    done
+}
+
+# Save the directory the user is invoking us from, so that relative paths given
+# on the command line can be resolved correctly after we cd below.
+orig_dir="$(pwd)"
+
+# cd to the directory containing this script, so that we don't have to assume
+# the user is calling us from there.
+cd "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
 # $scriptname will already be set if build_docs is getting called from build_docs_to_publish.
 # Otherwise, we need to set it to the basename of this script.
 if [[ -z "${scriptname}" ]]; then
@@ -35,6 +80,11 @@ for arg in "$@"; do
         --verbose|-V) verbose=true; break ;;
     esac
 done
+
+# Rewrite relative path arguments to absolute paths, based on the directory the
+# user invoked us from (we've cd'd away from it by now).
+rewrite_relative_path_args "$@"
+set -- "${rewritten_args[@]}"
 
 if $verbose; then
     echo "Running: make fetch-images"
