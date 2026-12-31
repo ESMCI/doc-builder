@@ -3,4 +3,7 @@ set -e
 
 scriptname=build_docs_to_publish
 
-. ./build_docs
+# Source build_docs from this script's own directory, rather than assuming the
+# user is in it. (build_docs will cd to the right directory and handle any
+# relative paths given on the command line.)
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/build_docs"
